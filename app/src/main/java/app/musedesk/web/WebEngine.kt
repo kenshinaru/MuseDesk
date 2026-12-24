@@ -102,6 +102,9 @@ class WebEngine(private val appContext: Context) {
     /** Diisi MainActivity untuk file picker dari halaman web. */
     var fileChooser: ((ValueCallback<Array<Uri>>) -> Unit)? = null
 
+    /** Diisi MainActivity: minta izin Android (mic/kamera) lalu jawab permintaan halaman. */
+    var permissionRequester: ((PermissionRequest) -> Unit)? = null
+
     val multiProfileSupported: Boolean by lazy {
         WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
     }
@@ -399,8 +402,10 @@ class WebEngine(private val appContext: Context) {
             return true
         }
 
-        // Tanpa izin mic/kamera di manifest, tolak dengan bersih.
-        override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val ask = permissionRequester
+            if (ask == null) request.deny() else ask(request)
+        }
 
         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
             if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {

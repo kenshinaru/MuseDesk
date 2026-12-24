@@ -119,6 +119,24 @@ class MainActivity : ComponentActivity() {
         }.onFailure { toast("Impor gagal: file tidak valid") }
     }
 
+    private var pendingWebPermission: android.webkit.PermissionRequest? = null
+    private val webPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val request = pendingWebPermission; pendingWebPermission = null
+        if (request == null) return@registerForActivityResult
+        val granted = request.resources.filter { res ->
+            when (res) {
+                android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
+                    grants[Manifest.permission.RECORD_AUDIO] == true
+                android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE ->
+                    grants[Manifest.permission.CAMERA] == true
+                else -> false
+            }
+        }.toTypedArray()
+        if (granted.isEmpty()) request.deny() else request.grant(granted)
+    }
+
     private fun toast(message: String) =
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
@@ -138,6 +156,22 @@ class MainActivity : ComponentActivity() {
                     fileCallback?.onReceiveValue(null)
                     fileCallback = null
                 }
+        }
+        vm.engine.permissionRequester = { request ->
+            val needed = mutableListOf<String>()
+            if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE in request.resources &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.RECORD_AUDIO
+            if (android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) !=
+                PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.CAMERA
+            if (needed.isEmpty()) request.grant(request.resources)
+            else {
+                pendingWebPermission?.deny()
+                pendingWebPermission = request
+                runCatching { webPermissionLauncher.launch(needed.toTypedArray()) }
+                    .onFailure { pendingWebPermission = null; request.deny() }
+            }
         }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=

@@ -44,7 +44,54 @@ class CatalogClient(
     /** Ambil isi SKILL.md untuk satu skill (dipakai saat install, tanpa tempel manual). */
     suspend fun skillContent(item: CatalogItem): String? = withContext(Dispatchers.IO) {
         if (item.kind != "skill" || item.path.isBlank()) return@withContext null
-        get("${CatalogSources.SKILLS_RAW}/${item.path}/SKILL.md")?.takeIf { it.isNotBlank() }
+        val url = if (item.path.startsWith("http")) item.path
+            else "${CatalogSources.SKILLS_RAW}/${item.path}/SKILL.md"
+        get(url)?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Cari skill di SELURUH GitHub, bukan cuma anthropics: cari repo skill terpopuler
+     * yang cocok, lalu daftar semua SKILL.md di dalamnya.
+     */
+    suspend fun searchSkills(query: String): List<CatalogItem> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode("$query skill", "UTF-8")
+        val body = get("https://api.github.com/search/repositories?q=$q&sort=stars&per_page=10")
+            ?: throw java.io.IOException("tidak ada jawaban")
+        val root = DeskJson.json.parseToJsonElement(body) as? JsonObject
+            ?: throw java.io.IOException("format tak dikenal")
+        val repos = (root["items"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+        val out = mutableListOf<CatalogItem>()
+        for (repo in repos) {
+            fun rs(key: String) = (repo[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val full = rs("full_name"); if (full.isBlank()) continue
+            val branch = rs("default_branch").ifBlank { "main" }
+            val stars = (repo["stargazers_count"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val treeBody = runCatching {
+                get("https://api.github.com/repos/$full/git/trees/$branch?recursive=1")
+            }.getOrNull() ?: continue
+            val tree = (DeskJson.json.parseToJsonElement(treeBody) as? JsonObject)
+                ?.get("tree") as? JsonArray ?: continue
+            tree.filterIsInstance<JsonObject>()
+                .mapNotNull { (it["path"] as? JsonPrimitive)?.contentOrNull }
+                .filter { it.endsWith("SKILL.md") }
+                .take(40)
+                .forEach { path ->
+                    val name = path.removeSuffix("/SKILL.md").substringAfterLast('/')
+                        .ifBlank { full.substringAfter('/') }
+                    out += CatalogItem(
+                        kind = "skill",
+                        id = "gh:$full/$path",
+                        name = name,
+                        description = listOf(rs("description"), "★$stars · $full")
+                            .filter { it.isNotBlank() }.joinToString(" — "),
+                        source = "https://github.com/$full/tree/$branch/" +
+                            path.removeSuffix("/SKILL.md"),
+                        path = "https://raw.githubusercontent.com/$full/$branch/$path"
+                    )
+                }
+            if (out.size >= 200) break
+        }
+        out
     }
 
     // ---- Skills: GitHub contents API ----

@@ -58,6 +58,8 @@ fun HubBrowser(vm: DeskViewModel, state: DeskState, back: () -> Unit) {
     var fromCache by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
+    var searched by remember { mutableStateOf<List<CatalogItem>?>(null) }
+    var searching by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(kind) {
@@ -67,8 +69,9 @@ fun HubBrowser(vm: DeskViewModel, state: DeskState, back: () -> Unit) {
         loading = false
     }
 
-    val items = snapshot?.items.orEmpty().filter {
-        query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true)
+    val items = (searched ?: snapshot?.items.orEmpty()).filter {
+        searched != null || query.isBlank() ||
+            it.name.contains(query, true) || it.description.contains(query, true)
     }
 
     ScreenList {
@@ -91,7 +94,26 @@ fun HubBrowser(vm: DeskViewModel, state: DeskState, back: () -> Unit) {
                     AppButton("MCP", Modifier.weight(1f),
                         if (kind == "mcp") ButtonKind.PRIMARY else ButtonKind.TONAL) { kind = "mcp"; query = "" }
                 }
-                Field(tr("Search", "Cari"), query) { query = it }
+                Field(
+                    if (kind == "skill") tr("Search all of GitHub", "Cari di seluruh GitHub")
+                    else tr("Search", "Cari"), query
+                ) { query = it; if (it.isBlank()) searched = null }
+                if (kind == "skill") AppButton(
+                    if (searching) tr("Searching GitHub…", "Mencari di GitHub…")
+                    else tr("Search GitHub skills", "Cari skill di GitHub"),
+                    Modifier.fillMaxWidth(), ButtonKind.TONAL
+                ) {
+                    if (!searching && query.isNotBlank()) scope.launch {
+                        searching = true; error = null
+                        runCatching { vm.searchSkills(query.trim()) }
+                            .onSuccess { searched = it }
+                            .onFailure {
+                                error = tr("GitHub search failed: ", "Pencarian GitHub gagal: ") +
+                                    (it.message ?: "")
+                            }
+                        searching = false
+                    }
+                }
                 snapshot?.let { snap ->
                     val when_ = if (snap.fetchedAt > 0)
                         SimpleDateFormat("d MMM HH:mm", appLocaleHub()).format(Date(snap.fetchedAt)) else "-"
@@ -115,7 +137,7 @@ fun HubBrowser(vm: DeskViewModel, state: DeskState, back: () -> Unit) {
                 item.name,
                 item.description.ifBlank {
                     if (item.kind == "mcp") item.mcpUrl.ifBlank { tr("MCP server", "Server MCP") }
-                    else tr("Skill from anthropics/skills", "Skill dari anthropics/skills")
+                    else item.source.ifBlank { tr("Skill", "Skill") }
                 }.take(100)
             ) { detail = item }
         }

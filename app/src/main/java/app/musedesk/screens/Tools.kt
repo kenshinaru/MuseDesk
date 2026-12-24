@@ -53,7 +53,7 @@ import app.musedesk.theme.Panel
 import app.musedesk.theme.tr
 import kotlinx.coroutines.launch
 
-private enum class ToolPage { MENU, GROUP, HANDOFF, CARDS, EXTENSIONS, INJECT, USAGE }
+private enum class ToolPage { MENU, GROUP, HANDOFF, CARDS, EXTENSIONS, INJECT, USAGE, FILES }
 
 @Composable
 fun ToolsScreen(vm: DeskViewModel, state: DeskState, openStage: (String) -> Unit) {
@@ -95,6 +95,13 @@ fun ToolsScreen(vm: DeskViewModel, state: DeskState, openStage: (String) -> Unit
                         active = state.accounts.any { it.isMuse }
                     ) { page = ToolPage.INJECT }
                     ActionRow(
+                        R.drawable.line_file,
+                        tr("File system", "File sistem"),
+                        tr("Browse and upload files in your Muse account",
+                            "Lihat dan upload file di akun Muse kamu"),
+                        active = state.accounts.any { it.isMuse }
+                    ) { page = ToolPage.FILES }
+                    ActionRow(
                         R.drawable.line_logs,
                         tr("Usage statistics", "Statistik pemakaian"),
                         tr("Turns and token estimates per account",
@@ -116,6 +123,7 @@ fun ToolsScreen(vm: DeskViewModel, state: DeskState, openStage: (String) -> Unit
         ToolPage.EXTENSIONS -> ExtensionsPage(vm, state) { page = ToolPage.MENU }
         ToolPage.INJECT -> InjectPage(vm, state) { page = ToolPage.MENU }
         ToolPage.USAGE -> UsagePage(vm, state) { page = ToolPage.MENU }
+        ToolPage.FILES -> FileSystemPage(vm, state) { page = ToolPage.MENU }
     }
 }
 

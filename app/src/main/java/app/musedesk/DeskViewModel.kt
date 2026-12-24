@@ -12,6 +12,8 @@ import app.musedesk.approver.SessionCookie
 import app.musedesk.chat.ChatController
 import app.musedesk.chat.ChatDriver
 import app.musedesk.chat.AccountLines
+import app.musedesk.chat.FsClient
+import app.musedesk.chat.FsEntry
 import app.musedesk.chat.MediaLibrary
 import app.musedesk.chat.MuseLane
 import app.musedesk.chat.Outcome
@@ -125,6 +127,13 @@ class DeskViewModel internal constructor(
         override fun approvalsChanged(accountId: String) = approver.wake(accountId)
     }
     private val lane = MuseLane(gateway, lines)
+    private val fs = FsClient(gateway, lines)
+
+    suspend fun fsList(accountId: String, path: String): List<FsEntry> = fs.list(accountId, path)
+    suspend fun fsUpload(accountId: String, path: String, input: java.io.InputStream, total: Long,
+        progress: (Float) -> Unit = {}) = fs.upload(accountId, path, input, total, progress)
+    suspend fun fsDownload(accountId: String, entry: FsEntry, target: java.io.File) =
+        fs.download(accountId, entry, target)
 
     /** Lampiran chat: diunduh lewat kanal akun yang sama, disimpan di cache per akun. */
     private val library = MediaLibrary(gateway, lines, java.io.File(app.cacheDir, "media"))
@@ -974,6 +983,7 @@ class DeskViewModel internal constructor(
     // ---- Hub katalog publik (Skills & MCP) ----
 
     suspend fun loadCatalog(kind: String) = catalog.load(kind)
+    suspend fun searchSkills(query: String) = catalog.searchSkills(query)
 
     /** Ambil deskripsi dari SKILL.md untuk layar detail. */
     suspend fun catalogSkillDescription(item: CatalogItem): String =
