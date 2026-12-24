@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya lampiran chat yang boleh dibuka aplikasi lain, satu per satu, atas ketukan user. -->
+<paths>
+    <cache-path name="media" path="media/"/>
+    <cache-path name="outbox" path="outbox/"/>
+</paths>
