@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,8 @@ import app.musedesk.components.EmptyPanel
 import app.musedesk.components.Feedback
 import app.musedesk.components.FeedbackSheet
 import app.musedesk.components.Pick
+import app.musedesk.components.MenuAction
+import app.musedesk.components.OverflowMenu
 import app.musedesk.components.RoundAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -132,30 +135,40 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
             )
             return@ToolScaffold
         }
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.section)) {
-            Panel {
-                val names = museAccounts.map { it.name.ifBlank { presetLabel(it.url) } }
-                val index = museAccounts.indexOfFirst { it.id == accountId }.coerceAtLeast(0)
-                Pick(tr("Account", "Akun"), names[index], names) {
-                    accountId = museAccounts[it].id; path = ""
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val current = museAccounts.firstOrNull { it.id == accountId }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(current?.name?.ifBlank { presetLabel(current.url) } ?: "",
+                        style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Text(if (path.isBlank()) tr("Root folder", "Folder utama") else "/$path",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Hint(
-                    if (path.isBlank()) tr("Root folder", "Folder utama") else "/$path"
-                )
-                AppButton(
-                    tr("Upload file", "Upload file"),
-                    enabled = busy == null,
-                    modifier = Modifier.fillMaxWidth()
-                ) { uploadLauncher.launch(arrayOf("*/*")) }
-                busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                progress?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth()) }
+                OverflowMenu(listOfNotNull(
+                    MenuAction(tr("Upload file", "Upload file")) {
+                        if (busy == null) uploadLauncher.launch(arrayOf("*/*"))
+                    },
+                    *museAccounts.filter { it.id != accountId }.map { acc ->
+                        MenuAction(tr("Switch to ", "Ganti ke ") +
+                            acc.name.ifBlank { presetLabel(acc.url) }) {
+                            accountId = acc.id; path = ""
+                        }
+                    }.toTypedArray(),
+                    if (path.isNotBlank()) MenuAction(tr("Rename folder", "Ganti nama folder")) {
+                        renaming = FsEntry(path.substringAfterLast('/'), path, true)
+                        renameText = path.substringAfterLast('/')
+                    } else null,
+                    if (path.isNotBlank()) MenuAction(tr("Delete folder", "Hapus folder"),
+                        danger = true) {
+                        deleting = FsEntry(path.substringAfterLast('/'), path, true)
+                    } else null
+                ))
             }
-            if (path.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppButton(tr("Rename folder", "Ganti nama folder"), Modifier.weight(1f),
-                    ButtonKind.TONAL) {
-                    renaming = FsEntry(path.substringAfterLast('/'), path, true)
-                    renameText = path.substringAfterLast('/')
-                }
+            busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            progress?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth()) }
                 AppButton(tr("Delete folder", "Hapus folder"), Modifier.weight(1f),
                     ButtonKind.TONAL) {
                     deleting = FsEntry(path.substringAfterLast('/'), path, true)
@@ -175,19 +188,11 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                     tr("Upload a file to put it here.", "Upload file untuk mengisinya.")
                 )
                 else -> entries!!.forEach { entry ->
-                    if (entry.isDir) {
-                        ActionRow(
-                            R.drawable.line_inbox, entry.name,
-                            tr("Folder", "Folder")
-                        ) { path = entry.path }
-                    } else {
-                        Panel {
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = Dimens.touch),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    Modifier.weight(1f).clickable {
+                    Panel {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                .clickable {
+                                    if (entry.isDir) path = entry.path else {
                                         val acc = accountId ?: return@clickable
                                         editing = entry; editLoading = true; editText = ""
                                         scope.launch {
@@ -200,19 +205,46 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                                                 }
                                             editLoading = false
                                         }
-                                    }.padding(vertical = 4.dp)
-                                ) {
-                                    Text(entry.name, style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        listOf(sizeLabel(entry.size), entry.modified.take(16))
-                                            .filter { it.isNotBlank() }.joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (entry.isDir) {
+                                androidx.compose.material3.Icon(
+                                    androidx.compose.ui.res.painterResource(R.drawable.line_folder),
+                                    null, Modifier.heightIn(min = 26.dp),
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    androidx.compose.material3.Icon(
+                                        androidx.compose.ui.res.painterResource(R.drawable.line_file),
+                                        null, Modifier.heightIn(min = 24.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface
                                     )
+                                    val ext = entry.name.substringAfterLast('.', "")
+                                        .uppercase().take(4)
+                                    if (ext.isNotBlank()) Text(ext,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                RoundAction(R.drawable.line_down,
-                                    tr("Download", "Unduh"), filled = false) {
-                                    val acc = accountId ?: return@RoundAction
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.name, style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (entry.isDir) tr("Folder", "Folder") else listOf(
+                                        entry.name.substringAfterLast('.', "").uppercase(),
+                                        sizeLabel(entry.size)
+                                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OverflowMenu(listOfNotNull(
+                                if (!entry.isDir) MenuAction(tr("Download", "Unduh")) {
+                                    val acc = accountId ?: return@MenuAction
                                     scope.launch {
                                         busy = tr("Downloading ${entry.name}…",
                                             "Mengunduh ${entry.name}…")
@@ -229,50 +261,71 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                                             }
                                         busy = null
                                     }
+                                } else null,
+                                MenuAction(tr("Rename", "Ganti nama")) {
+                                    renaming = entry; renameText = entry.name
+                                },
+                                MenuAction(tr("Delete", "Hapus"), danger = true) {
+                                    deleting = entry
                                 }
-                            }
+                            ))
                         }
                     }
                 }
             }
             editing?.let { entry ->
-                Panel(entry.name) {
-                    if (editLoading) Text(tr("Loading…", "Memuat…"),
-                        style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = editText, onValueChange = { editText = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 480.dp),
-                        enabled = !editLoading
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppButton(tr("Save", "Simpan"), Modifier.weight(1f),
-                            enabled = !editLoading && busy == null) {
-                            val acc = accountId ?: return@AppButton
-                            scope.launch {
-                                busy = tr("Saving…", "Menyimpan…")
-                                runCatching { vm.fsWriteText(acc, entry.path, editText) }
-                                    .onSuccess {
-                                        info = tr("Saved ${entry.name}",
-                                            "Tersimpan ${entry.name}")
-                                        editing = null; reload++
-                                    }
-                                    .onFailure {
-                                        error = tr("Save failed: ", "Simpan gagal: ") +
-                                            (it.message ?: "")
-                                    }
-                                busy = null
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { editing = null },
+                    properties = androidx.compose.ui.window.DialogProperties(
+                        usePlatformDefaultWidth = false)
+                ) {
+                    androidx.compose.material3.Surface(
+                        Modifier.fillMaxWidth()
+                            .fillMaxHeight(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        Column(
+                            Modifier.padding(16.dp)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(entry.name, Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                RoundAction(R.drawable.line_close, tr("Close", "Tutup"),
+                                    filled = false) { editing = null }
+                            }
+                            if (editLoading) Text(tr("Loading…", "Memuat…"),
+                                style = MaterialTheme.typography.bodySmall)
+                            OutlinedTextField(
+                                value = editText, onValueChange = { editText = it },
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                enabled = !editLoading,
+                                textStyle = MaterialTheme.typography.bodySmall
+                                    .copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                            )
+                            AppButton(tr("Save", "Simpan"), Modifier.fillMaxWidth(),
+                                enabled = !editLoading && busy == null) {
+                                val acc = accountId ?: return@AppButton
+                                scope.launch {
+                                    busy = tr("Saving…", "Menyimpan…")
+                                    runCatching { vm.fsWriteText(acc, entry.path, editText) }
+                                        .onSuccess {
+                                            info = tr("Saved ${entry.name}",
+                                                "Tersimpan ${entry.name}")
+                                            editing = null; reload++
+                                        }
+                                        .onFailure {
+                                            error = tr("Save failed: ", "Simpan gagal: ") +
+                                                (it.message ?: "")
+                                        }
+                                    busy = null
+                                }
                             }
                         }
-                        AppButton(tr("Close", "Tutup"), Modifier.weight(1f)) { editing = null }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppButton(tr("Rename", "Ganti nama"), Modifier.weight(1f),
-                            ButtonKind.TONAL) { renaming = entry; renameText = entry.name }
-                        AppButton(tr("Delete", "Hapus"), Modifier.weight(1f),
-                            ButtonKind.TONAL) { deleting = entry }
                     }
                 }
-            }
             Hint(tr(
                 "Tap a file to edit it. The download icon saves it to this phone. Uploads go to the open folder (root uploads land in workspace/user/files).",
                 "Ketuk file untuk mengeditnya. Ikon unduh menyimpannya ke HP. Upload masuk ke folder yang sedang dibuka (di root masuk ke workspace/user/files)."
