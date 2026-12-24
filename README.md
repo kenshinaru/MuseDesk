@@ -34,12 +34,3 @@ bash build-apk.sh debug    # app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Build release butuh keystore sendiri: buat `keystore.properties` dan folder `signing/` (tidak ikut di repo ini).
-
-## Kredit & lisensi
-
-- Engine/fitur: [muse-desk](https://github.com/Uki1206/muse-desk) (MIT)
-- Desain: [WA Bot Engine](https://github.com/zlyvo/wa-bot-engine) v4.10 (MIT) — lihat `LICENSE-wa-bot-engine`
-- Pola kuota/daftar obrolan: muse-switcher (MIT) — lihat `LICENSE-muse-switcher`
-- Font: Plus Jakarta Sans (SIL OFL 1.1)
-
-MuseDesk adalah proyek komunitas dan tidak berafiliasi dengan Meta.
