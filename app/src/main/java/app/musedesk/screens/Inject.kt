@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,7 +82,34 @@ internal fun InjectPage(vm: DeskViewModel, state: DeskState, back: () -> Unit) {
     val qtyCap = if (remaining >= 0) remaining else 30
     val qty = qtyText.toIntOrNull()?.coerceIn(0, 999) ?: 0
 
-    var order by remember { mutableStateOf<InjectClient.Order?>(null) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("inject-order", android.content.Context.MODE_PRIVATE) }
+    fun saveOrder(o: InjectClient.Order?) {
+        if (o == null || o.status !in setOf("pending", "paid", "processing")) {
+            prefs.edit().clear().apply(); return
+        }
+        prefs.edit()
+            .putString("oid", o.oid).putString("token", o.accessToken)
+            .putString("status", o.status).putInt("pay", o.payAmount)
+            .putInt("qty", o.qty).putInt("unit", o.unitPrice).putInt("total", o.total)
+            .putString("exp", o.expiresAt).putInt("done", o.done)
+            .apply()
+    }
+    var order by remember {
+        mutableStateOf(
+            prefs.getString("oid", null)?.let { oid ->
+                InjectClient.Order(
+                    oid, prefs.getString("token", "").orEmpty(),
+                    prefs.getString("status", "pending").orEmpty(),
+                    prefs.getInt("pay", 0), prefs.getInt("qty", 0),
+                    prefs.getInt("unit", 0), prefs.getInt("total", 0),
+                    prefs.getString("exp", null), prefs.getInt("done", 0),
+                    null, false, null
+                )
+            }
+        )
+    }
+    LaunchedEffect(order) { saveOrder(order) }
     var qrBytes by remember { mutableStateOf<ByteArray?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

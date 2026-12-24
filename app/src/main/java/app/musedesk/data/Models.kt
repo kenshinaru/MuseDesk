@@ -36,7 +36,9 @@ data class Account(
     val zoom: Int = 100,
     val muted: Boolean = false,
     /** Setujui otomatis kartu izin jaringan Muse selama akun ini login dan hidup. */
-    val autoApprove: Boolean = true,
+    val autoApprove: Boolean = false,
+    /** Proxy akun ini: host:port atau user:pass@host:port; kosong = langsung. */
+    val proxy: String = "",
     val cooldownUntil: Long? = null,
     val cooldownLabel: String = "",
     val scheduledTasks: List<ScheduledTask> = emptyList(),

@@ -157,6 +157,21 @@ class MainActivity : ComponentActivity() {
                     fileCallback = null
                 }
         }
+        vm.onApproverEnabled = {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+            val power = getSystemService(android.os.PowerManager::class.java)
+            if (!power.isIgnoringBatteryOptimizations(packageName)) {
+                runCatching {
+                    startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:$packageName")
+                    ))
+                }
+            }
+        }
         vm.engine.permissionRequester = { request ->
             val needed = mutableListOf<String>()
             if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE in request.resources &&

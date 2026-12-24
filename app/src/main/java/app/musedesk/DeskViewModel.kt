@@ -137,6 +137,10 @@ class DeskViewModel internal constructor(
     suspend fun fsReadText(accountId: String, path: String) = fs.readText(accountId, path)
     suspend fun fsWriteText(accountId: String, path: String, text: String) =
         fs.writeText(accountId, path, text)
+    suspend fun fsDelete(accountId: String, path: String, recursive: Boolean) =
+        fs.delete(accountId, path, recursive)
+    suspend fun fsRename(accountId: String, from: String, to: String) =
+        fs.rename(accountId, from, to)
 
     /** Lampiran chat: diunduh lewat kanal akun yang sama, disimpan di cache per akun. */
     private val library = MediaLibrary(gateway, lines, java.io.File(app.cacheDir, "media"))
@@ -274,7 +278,9 @@ class DeskViewModel internal constructor(
         }
         viewModelScope.launch {
             while (true) {
-                approver.sync(approvable().associate { it.id to { engine.sessionCookie(it.id) } })
+                val ready = approvable()
+                approver.sync(ready.associate { it.id to { engine.sessionCookie(it.id) } })
+                ApproverService.setRunning(getApplication(), ready.isNotEmpty())
                 if (foreground) checkNewSessions()
                 withTimeoutOrNull(if (foreground) 3_000L else 15_000L) { approverCheck.receive() }
             }
@@ -292,8 +298,12 @@ class DeskViewModel internal constructor(
         return if (engine.multiProfileSupported) ready else ready.take(1)
     }
 
+    /** Diisi MainActivity: minta izin latar (notifikasi + baterai) saat approver dinyalakan. */
+    var onApproverEnabled: (() -> Unit)? = null
+
     fun setAutoApprove(accountId: String, on: Boolean) {
-        if (on) approverHold -= accountId else holdApprover(accountId)
+        if (on) { approverHold -= accountId; onApproverEnabled?.invoke() }
+        else holdApprover(accountId)
         updateAccount(accountId) { it.copy(autoApprove = on) }
     }
 
@@ -561,7 +571,25 @@ class DeskViewModel internal constructor(
         }
     }
 
+    /** Proxy WebView bersifat global di Android: ikuti akun yang sedang dibuka. */
+    fun applyProxy(account: Account?) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(
+                androidx.webkit.WebViewFeature.PROXY_OVERRIDE)) return
+        val controller = androidx.webkit.ProxyController.getInstance()
+        val proxy = account?.proxy?.trim().orEmpty()
+        if (proxy.isBlank()) {
+            controller.clearProxyOverride({}, {})
+        } else {
+            val hostPort = proxy.substringAfterLast('@')
+            val rule = if (hostPort.startsWith("http")) hostPort else "http://$hostPort"
+            val config = androidx.webkit.ProxyConfig.Builder()
+                .addProxyRule(rule).addDirect().build()
+            controller.setProxyOverride(config, {}, {})
+        }
+    }
+
     fun activate(accountId: String) {
+        applyProxy(state.value.accounts.firstOrNull { it.id == accountId })
         engine.markRead(accountId)
         // Mengetuk akun aktif yang sedang tidur harus membangunkannya.
         state.value.accounts.firstOrNull { it.id == accountId }?.let {
@@ -969,7 +997,7 @@ class DeskViewModel internal constructor(
         /** Setelah balasan selesai atau ganti akun: segera, asal tidak baru saja dicek. */
         const val SOON_MS = 10_000L
         const val SAVE_SAME_MS = 5 * 60_000L
-        const val APPROVER_MS = 3_000L
+        const val APPROVER_MS = 5_000L
         /** Batas satu giliran anggota grup lewat server; Muse yang memakai alat bisa butuh menit. */
         const val GROUP_REPLY_MS = 180_000L
         const val GROUP_PAGE_MS = 90_000L
@@ -986,6 +1014,25 @@ class DeskViewModel internal constructor(
     // ---- Hub katalog publik (Skills & MCP) ----
 
     suspend fun loadCatalog(kind: String) = catalog.load(kind)
+
+    /** Cek versi terbaru di GitHub Release; null bila gagal. */
+    suspend fun latestRelease(): Pair<String, String>? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val conn = java.net.URL(
+                    "https://api.github.com/repos/kenshinaru/MuseDesk/releases/latest"
+                ).openConnection() as java.net.HttpURLConnection
+                conn.setRequestProperty("User-Agent", "MuseDesk")
+                conn.connectTimeout = 10000; conn.readTimeout = 10000
+                val body = conn.inputStream.bufferedReader().readText()
+                val tag = Regex("\"tag_name\"\\s*:\\s*\"v?([^\"]+)\"")
+                    .find(body)?.groupValues?.get(1) ?: return@runCatching null
+                val url = Regex("\"html_url\"\\s*:\\s*\"(https://github.com/kenshinaru/MuseDesk/releases/[^\"]+)\"")
+                    .find(body)?.groupValues?.get(1)
+                    ?: "https://github.com/kenshinaru/MuseDesk/releases"
+                tag to url
+            }.getOrNull()
+        }
     suspend fun searchSkills(query: String) = catalog.searchSkills(query)
 
     /** Ambil deskripsi dari SKILL.md untuk layar detail. */

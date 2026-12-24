@@ -96,6 +96,23 @@ internal class FsClient(
         }
     }
 
+    suspend fun delete(accountId: String, path: String, recursive: Boolean) {
+        line(accountId) { conn ->
+            conn.call("POST", "/fs/delete", buildJsonObject {
+                put("path", normalize(path)); put("recursive", recursive)
+            }, NoiseTransport.DAEMON, FILE_MS)
+        }
+    }
+
+    suspend fun rename(accountId: String, from: String, to: String) {
+        line(accountId) { conn ->
+            conn.call("POST", "/fs/rename", buildJsonObject {
+                put("path", normalize(from)); put("from", normalize(from))
+                put("to", normalize(to)); put("new_path", normalize(to))
+            }, NoiseTransport.DAEMON, FILE_MS)
+        }
+    }
+
     /** Simpan teks editor (timpa isi berkas). */
     suspend fun writeText(accountId: String, path: String, text: String) {
         val bytes = text.toByteArray(Charsets.UTF_8)

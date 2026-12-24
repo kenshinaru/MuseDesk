@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -199,6 +200,34 @@ fun SettingsScreen(
                         TextButton({ runCatching { uriHandler.openUri(url) } }) {
                             Text(tr("Open", "Buka"), maxLines = 1)
                         }
+                    }
+                }
+                var updateMsg by remember { mutableStateOf<String?>(null) }
+                var updateUrl by remember { mutableStateOf<String?>(null) }
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                AppButton(tr("Check for updates", "Cek update"), Modifier.fillMaxWidth(),
+                    ButtonKind.TONAL) {
+                    scope.launch {
+                        updateMsg = tr("Checking…", "Mengecek…")
+                        val latest = vm.latestRelease()
+                        if (latest == null) {
+                            updateMsg = tr("Could not check. Try again later.",
+                                "Tidak bisa mengecek. Coba lagi nanti.")
+                        } else if (latest.first == app.musedesk.BuildConfig.VERSION_NAME) {
+                            updateMsg = tr("You are on the latest version.",
+                                "Sudah versi terbaru.")
+                            updateUrl = null
+                        } else {
+                            updateMsg = tr("Version ${latest.first} is available.",
+                                "Versi ${latest.first} tersedia.")
+                            updateUrl = latest.second
+                        }
+                    }
+                }
+                updateMsg?.let { Hint(it) }
+                updateUrl?.let { url ->
+                    AppButton(tr("Download update", "Unduh update"), Modifier.fillMaxWidth()) {
+                        runCatching { uriHandler.openUri(url) }
                     }
                 }
                 LinkRow("Author", "Ninetysix · @ninety969", "https://t.me/ninety969")

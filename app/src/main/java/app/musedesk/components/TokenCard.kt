@@ -117,7 +117,7 @@ internal fun lampColor(info: TokenInfo?, normal: Color = markColor()): Color =
     if (info?.status == TokenStatus.TERBATAS) Color(0xFFFFB020) else normal
 
 /**
- * Baris paket di bawah bar: "Muse Free - 30,97B/31B". Nama paket di depan, lalu sisa/total token
+ * Baris paket di bawah bar: "Muse Free · 30,97B/31B". Nama paket di depan, lalu sisa/total token
  * tambahan. Bila total tidak diketahui, cukup sisanya. Kosong bila angkanya belum terbaca.
  */
 internal fun planLine(info: TokenInfo?): String {
@@ -143,7 +143,7 @@ internal fun planLine(info: TokenInfo?): String {
  * ```
  * Token tambahan
  * [bar]
- * Muse Free - 30,97B/31B
+ * Muse Free · 30,97B/31B
  * ```
  * Tanpa angka besar di atas bar, tanpa jam "Dicek", tanpa "dari total". Cek berkala tetap jalan di
  * belakang. Masalah login tetap tampil sebagai teks merah di tempat baris paket.

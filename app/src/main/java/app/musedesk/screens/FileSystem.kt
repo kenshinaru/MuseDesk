@@ -25,6 +25,7 @@ import app.musedesk.R
 import app.musedesk.chat.FsEntry
 import app.musedesk.components.ActionRow
 import app.musedesk.components.AppButton
+import app.musedesk.components.ButtonKind
 import app.musedesk.components.EmptyPanel
 import app.musedesk.components.Feedback
 import app.musedesk.components.FeedbackSheet
@@ -73,6 +74,9 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
     var editing by remember { mutableStateOf<FsEntry?>(null) }
     var editText by remember { mutableStateOf("") }
     var editLoading by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<FsEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<FsEntry?>(null) }
 
     LaunchedEffect(accountId, path, reload) {
         val acc = accountId ?: return@LaunchedEffect
@@ -145,6 +149,17 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                 ) { uploadLauncher.launch(arrayOf("*/*")) }
                 busy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 progress?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth()) }
+            }
+            if (path.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton(tr("Rename folder", "Ganti nama folder"), Modifier.weight(1f),
+                    ButtonKind.TONAL) {
+                    renaming = FsEntry(path.substringAfterLast('/'), path, true)
+                    renameText = path.substringAfterLast('/')
+                }
+                AppButton(tr("Delete folder", "Hapus folder"), Modifier.weight(1f),
+                    ButtonKind.TONAL) {
+                    deleting = FsEntry(path.substringAfterLast('/'), path, true)
+                }
             }
             if (path.isNotBlank()) ActionRow(
                 R.drawable.line_back, "..",
@@ -250,6 +265,12 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                         }
                         AppButton(tr("Close", "Tutup"), Modifier.weight(1f)) { editing = null }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppButton(tr("Rename", "Ganti nama"), Modifier.weight(1f),
+                            ButtonKind.TONAL) { renaming = entry; renameText = entry.name }
+                        AppButton(tr("Delete", "Hapus"), Modifier.weight(1f),
+                            ButtonKind.TONAL) { deleting = entry }
+                    }
                 }
             }
             Hint(tr(
@@ -259,6 +280,73 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
         }
     }
 
+    renaming?.let { entry ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text(tr("Rename", "Ganti nama")) },
+            text = {
+                OutlinedTextField(renameText, { renameText = it },
+                    Modifier.fillMaxWidth(), singleLine = true)
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val acc = accountId; val newName = renameText.trim()
+                    renaming = null
+                    if (acc != null && newName.isNotBlank() && !newName.contains('/')) {
+                        val parent = entry.path.substringBeforeLast('/', "")
+                        val target = if (parent.isBlank()) newName else "$parent/$newName"
+                        scope.launch {
+                            runCatching { vm.fsRename(acc, entry.path, target) }
+                                .onSuccess {
+                                    info = tr("Renamed to $newName", "Diganti jadi $newName")
+                                    if (entry.isDir) path = target
+                                    editing = null; reload++
+                                }
+                                .onFailure {
+                                    error = tr("Rename failed: ", "Ganti nama gagal: ") +
+                                        (it.message ?: "")
+                                }
+                        }
+                    }
+                }) { Text(tr("Save", "Simpan")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ renaming = null }) {
+                    Text(tr("Cancel", "Batal"))
+                }
+            }
+        )
+    }
+    deleting?.let { entry ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(tr("Delete?", "Hapus?")) },
+            text = { Text(entry.path) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val acc = accountId; deleting = null
+                    if (acc != null) scope.launch {
+                        runCatching { vm.fsDelete(acc, entry.path, entry.isDir) }
+                            .onSuccess {
+                                info = tr("Deleted ${entry.name}", "Terhapus ${entry.name}")
+                                editing = null
+                                if (entry.isDir) path = entry.path.substringBeforeLast('/', "")
+                                reload++
+                            }
+                            .onFailure {
+                                error = tr("Delete failed: ", "Hapus gagal: ") +
+                                    (it.message ?: "")
+                            }
+                    }
+                }) { Text(tr("Delete", "Hapus")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ deleting = null }) {
+                    Text(tr("Cancel", "Batal"))
+                }
+            }
+        )
+    }
     error?.let {
         FeedbackSheet(Feedback.ERROR, tr("File system", "File sistem"), it, dismiss = { error = null })
     }

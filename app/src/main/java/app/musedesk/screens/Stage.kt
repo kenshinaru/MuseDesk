@@ -220,9 +220,6 @@ fun StageLayer(
                                     } else if (active.id in webFor) MenuItem(tr("Native chat", "Chat native")) {
                                         webFor = webFor - active.id; menuOpen = false
                                     }
-                                    if (chatWanted) MenuItem(tr("Chat routes", "Info jalur chat")) {
-                                        routesOpen = true; menuOpen = false
-                                    }
                                     MenuItem(tr("Reload", "Muat ulang")) {
                                         vm.reloadAccount(active); menuOpen = false
                                     }
@@ -255,13 +252,6 @@ fun StageLayer(
                                                     .build()
                                             )
                                         }
-                                    }
-                                    MenuItem(
-                                        if (active.userAgentMode == "mobile")
-                                            tr("Desktop mode", "Mode desktop")
-                                        else tr("Mobile mode", "Mode mobile")
-                                    ) {
-                                        vm.toggleDesktopMode(active); menuOpen = false
                                     }
                                     MenuItem(tr("Hibernate account", "Tidurkan akun")) {
                                         vm.hibernate(active.id); menuOpen = false
@@ -408,7 +398,6 @@ fun StageLayer(
         }
     }
 
-    if (routesOpen) ChatRouteDialog(chat, { vm.chat.refreshServer(active) }) { routesOpen = false }
     if (findOpen) {
         var query by remember { mutableStateOf("") }
         AlertDialog(
@@ -560,13 +549,6 @@ private fun ProblemCard(
             Text(reason, style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(reload) { Text(tr("Reload", "Muat ulang")) }
-                TextButton(toggleMode) {
-                    Text(
-                        if (account.userAgentMode == "mobile")
-                            tr("Desktop mode", "Mode desktop")
-                        else tr("Mobile mode", "Mode mobile")
-                    )
-                }
                 TextButton(clearSession) {
                     Text(tr("Clear session & reload", "Bersihkan sesi & muat ulang"))
                 }

@@ -230,7 +230,6 @@ fun HomeScreen(
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                if (state.accounts.size > 1) BestQuotaRow(state, openStage)
                 ActionRow(
                     R.drawable.line_send,
                     tr("Broadcast prompt", "Broadcast prompt"),
@@ -483,6 +482,7 @@ fun AccountsScreen(
     var editing by remember { mutableStateOf<Account?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Account?>(null) }
+    var proxying by remember { mutableStateOf<Account?>(null) }
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -517,6 +517,10 @@ fun AccountsScreen(
         if (vm.engine.isAlive(account.id)) MenuAction(tr("Hibernate", "Tidurkan")) {
             vm.hibernate(account.id)
         } else null,
+        MenuAction(
+            if (account.proxy.isBlank()) tr("Add proxy", "Tambah proxy")
+            else tr("Proxy: ", "Proxy: ") + account.proxy.substringAfterLast('@')
+        ) { proxying = account },
         MenuAction(tr("Delete", "Hapus"), danger = true) { deleting = account }
     )
 
@@ -537,7 +541,6 @@ fun AccountsScreen(
                 query = it
             }
         }
-        if (searchable && query.isBlank()) item { BestQuotaRow(state, openStage) }
         if (filtered.isEmpty()) item {
             if (query.isNotBlank()) EmptyPanel(
                 tr("Not found", "Tidak ketemu"),
@@ -574,6 +577,36 @@ fun AccountsScreen(
             initial = account,
             close = { editing = null },
             save = { vm.saveAccount(it); editing = null }
+        )
+    }
+    proxying?.let { account ->
+        var text by remember(account.id) { mutableStateOf(account.proxy) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { proxying = null },
+            title = { Text("Proxy · " + account.name.ifBlank { presetLabel(account.url) }) },
+            text = {
+                Column {
+                    app.musedesk.components.Field(
+                        tr("host:port or user:pass@host:port", "host:port atau user:pass@host:port"),
+                        text
+                    ) { text = it }
+                    Hint(tr("Empty = direct connection. Applies when this account is opened.",
+                        "Kosong = koneksi langsung. Berlaku saat akun ini dibuka."))
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    vm.updateAccount(account.id) { it.copy(proxy = text.trim()) }
+                    if (state.activeAccountId == account.id)
+                        vm.applyProxy(account.copy(proxy = text.trim()))
+                    proxying = null
+                }) { Text(tr("Save", "Simpan")) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ proxying = null }) {
+                    Text(tr("Cancel", "Batal"))
+                }
+            }
         )
     }
     deleting?.let { account ->
