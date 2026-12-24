@@ -134,6 +134,9 @@ class DeskViewModel internal constructor(
         progress: (Float) -> Unit = {}) = fs.upload(accountId, path, input, total, progress)
     suspend fun fsDownload(accountId: String, entry: FsEntry, target: java.io.File) =
         fs.download(accountId, entry, target)
+    suspend fun fsReadText(accountId: String, path: String) = fs.readText(accountId, path)
+    suspend fun fsWriteText(accountId: String, path: String, text: String) =
+        fs.writeText(accountId, path, text)
 
     /** Lampiran chat: diunduh lewat kanal akun yang sama, disimpan di cache per akun. */
     private val library = MediaLibrary(gateway, lines, java.io.File(app.cacheDir, "media"))

@@ -42,13 +42,64 @@ internal class FsClient(
         return shared ?: gateway.connect(lines.cookie(accountId), wake = true).use { block(it) }
     }
 
+    /** Jalur server bisa absolut (/home/.../x) atau relatif; samakan ke relatif dari home. */
+    private fun normalize(path: String): String {
+        var p = path.trim().removePrefix("~/").removePrefix("~")
+        p = p.removePrefix("/home/hatch/").removePrefix("home/hatch/")
+        return p.trim('/')
+    }
+
     suspend fun list(accountId: String, path: String): List<FsEntry> = line(accountId) { conn ->
-        val reply = conn.call(
-            "POST", "/fs/list",
-            buildJsonObject { put("path", path) },
-            NoiseTransport.DAEMON
-        )
-        parseEntries(reply, path)
+        val clean = normalize(path)
+        // Coba bentuk jalur yang mungkin diterima server, berhenti di yang berisi.
+        val candidates = listOf(clean, if (clean.isBlank()) "." else "./$clean",
+            if (clean.isBlank()) "~" else "~/$clean").distinct()
+        var last: List<FsEntry> = emptyList()
+        var failure: Exception? = null
+        for (candidate in candidates) {
+            try {
+                val reply = conn.call(
+                    "POST", "/fs/list",
+                    buildJsonObject { put("path", candidate) },
+                    NoiseTransport.DAEMON
+                )
+                last = parseEntries(reply, clean)
+                if (last.isNotEmpty() || clean.isBlank()) break
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failure = e
+            }
+        }
+        if (last.isEmpty() && failure != null && clean.isNotBlank()) throw failure
+        last
+    }
+
+    /** Baca isi teks berkas untuk editor. */
+    suspend fun readText(accountId: String, path: String): String = line(accountId) { conn ->
+        val clean = normalize(path)
+        val reply = try {
+            conn.call("POST", "/fs/read",
+                buildJsonObject { put("path", clean) }, NoiseTransport.DAEMON, FILE_MS)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val bytes = conn.bytes("/fs/raw/" + clean.split('/').joinToString("/") {
+                java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+            }, 0, 2 * 1024 * 1024)
+            return@line bytes.toString(Charsets.UTF_8)
+        }
+        when (reply) {
+            is JsonPrimitive -> reply.contentOrNull.orEmpty()
+            is JsonObject -> listOf("content", "text", "data", "body").firstNotNullOfOrNull {
+                (reply[it] as? JsonPrimitive)?.contentOrNull
+            } ?: reply.toString()
+            else -> reply.toString()
+        }
+    }
+
+    /** Simpan teks editor (timpa isi berkas). */
+    suspend fun writeText(accountId: String, path: String, text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        upload(accountId, normalize(path), bytes.inputStream(), bytes.size.toLong())
     }
 
     /** Unggah [input] ke [path] di akun; [progress] 0..1. */
@@ -133,9 +184,15 @@ internal class FsClient(
                 (node["is_dir"] as? JsonPrimitive)?.contentOrNull == "true" ||
                 (node["is_directory"] as? JsonPrimitive)?.contentOrNull == "true" ||
                 (node["directory"] as? JsonPrimitive)?.contentOrNull == "true"
-            val path = s("path").ifBlank {
-                if (parent.isBlank()) name else "$parent/$name"
-            }.trimStart('/')
+            val rawPath = s("path")
+            val path = when {
+                rawPath.isBlank() -> if (parent.isBlank()) name else "$parent/$name"
+                rawPath.contains('/') && parent.isNotBlank() &&
+                    !rawPath.trim('/').startsWith(parent) &&
+                    !rawPath.startsWith("/") && !rawPath.startsWith("~") ->
+                    "$parent/${rawPath.trim('/')}"
+                else -> rawPath
+            }.removePrefix("~/").removePrefix("/home/hatch/").trim('/')
             val size = listOf("size", "bytes", "bytes_len", "length").firstNotNullOfOrNull {
                 (node[it] as? JsonPrimitive)?.longOrNull
             } ?: -1

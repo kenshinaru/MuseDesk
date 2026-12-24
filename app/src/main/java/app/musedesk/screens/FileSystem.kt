@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import app.musedesk.DeskViewModel
 import app.musedesk.R
@@ -28,6 +29,14 @@ import app.musedesk.components.EmptyPanel
 import app.musedesk.components.Feedback
 import app.musedesk.components.FeedbackSheet
 import app.musedesk.components.Pick
+import app.musedesk.components.RoundAction
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import app.musedesk.data.DeskState
 import app.musedesk.data.presetLabel
 import app.musedesk.theme.Dimens
@@ -61,6 +70,9 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
+    var editing by remember { mutableStateOf<FsEntry?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var editLoading by remember { mutableStateOf(false) }
 
     LaunchedEffect(accountId, path, reload) {
         val acc = accountId ?: return@LaunchedEffect
@@ -148,40 +160,101 @@ internal fun FileSystemPage(vm: DeskViewModel, state: DeskState, back: () -> Uni
                     tr("Upload a file to put it here.", "Upload file untuk mengisinya.")
                 )
                 else -> entries!!.forEach { entry ->
-                    ActionRow(
-                        if (entry.isDir) R.drawable.line_inbox else R.drawable.line_file,
-                        entry.name,
-                        if (entry.isDir) tr("Folder", "Folder")
-                        else listOf(sizeLabel(entry.size), entry.modified.take(16))
-                            .filter { it.isNotBlank() }.joinToString(" · ")
-                    ) {
-                        if (entry.isDir) {
-                            path = entry.path
-                        } else {
-                            val acc = accountId ?: return@ActionRow
-                            scope.launch {
-                                busy = tr("Downloading ${entry.name}…", "Mengunduh ${entry.name}…")
-                                val target = File(
-                                    context.getExternalFilesDir(null), "MuseDesk/${entry.name}"
-                                )
-                                runCatching { vm.fsDownload(acc, entry, target) }
-                                    .onSuccess {
-                                        info = tr("Downloaded to ${target.path}",
-                                            "Terunduh ke ${target.path}")
+                    if (entry.isDir) {
+                        ActionRow(
+                            R.drawable.line_inbox, entry.name,
+                            tr("Folder", "Folder")
+                        ) { path = entry.path }
+                    } else {
+                        Panel {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = Dimens.touch),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    Modifier.weight(1f).clickable {
+                                        val acc = accountId ?: return@clickable
+                                        editing = entry; editLoading = true; editText = ""
+                                        scope.launch {
+                                            runCatching { vm.fsReadText(acc, entry.path) }
+                                                .onSuccess { editText = it }
+                                                .onFailure {
+                                                    error = tr("Could not open file: ",
+                                                        "Tidak bisa membuka file: ") + (it.message ?: "")
+                                                    editing = null
+                                                }
+                                            editLoading = false
+                                        }
+                                    }.padding(vertical = 4.dp)
+                                ) {
+                                    Text(entry.name, style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOf(sizeLabel(entry.size), entry.modified.take(16))
+                                            .filter { it.isNotBlank() }.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                RoundAction(R.drawable.line_down,
+                                    tr("Download", "Unduh"), filled = false) {
+                                    val acc = accountId ?: return@RoundAction
+                                    scope.launch {
+                                        busy = tr("Downloading ${entry.name}…",
+                                            "Mengunduh ${entry.name}…")
+                                        val target = File(context.getExternalFilesDir(null),
+                                            "MuseDesk/${entry.name}")
+                                        runCatching { vm.fsDownload(acc, entry, target) }
+                                            .onSuccess {
+                                                info = tr("Downloaded to ${target.path}",
+                                                    "Terunduh ke ${target.path}")
+                                            }
+                                            .onFailure {
+                                                error = tr("Download failed: ",
+                                                    "Unduh gagal: ") + (it.message ?: "")
+                                            }
+                                        busy = null
                                     }
-                                    .onFailure {
-                                        error = tr("Download failed: ", "Unduh gagal: ") +
-                                            (it.message ?: "")
-                                    }
-                                busy = null
+                                }
                             }
                         }
                     }
                 }
             }
+            editing?.let { entry ->
+                Panel(entry.name) {
+                    if (editLoading) Text(tr("Loading…", "Memuat…"),
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = editText, onValueChange = { editText = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 480.dp),
+                        enabled = !editLoading
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppButton(tr("Save", "Simpan"), Modifier.weight(1f),
+                            enabled = !editLoading && busy == null) {
+                            val acc = accountId ?: return@AppButton
+                            scope.launch {
+                                busy = tr("Saving…", "Menyimpan…")
+                                runCatching { vm.fsWriteText(acc, entry.path, editText) }
+                                    .onSuccess {
+                                        info = tr("Saved ${entry.name}",
+                                            "Tersimpan ${entry.name}")
+                                        editing = null; reload++
+                                    }
+                                    .onFailure {
+                                        error = tr("Save failed: ", "Simpan gagal: ") +
+                                            (it.message ?: "")
+                                    }
+                                busy = null
+                            }
+                        }
+                        AppButton(tr("Close", "Tutup"), Modifier.weight(1f)) { editing = null }
+                    }
+                }
+            }
             Hint(tr(
-                "Tap a file to download it to this phone. Uploads go to the open folder (root uploads land in workspace/user/files).",
-                "Ketuk file untuk mengunduhnya ke HP. Upload masuk ke folder yang sedang dibuka (di root masuk ke workspace/user/files)."
+                "Tap a file to edit it. The download icon saves it to this phone. Uploads go to the open folder (root uploads land in workspace/user/files).",
+                "Ketuk file untuk mengeditnya. Ikon unduh menyimpannya ke HP. Upload masuk ke folder yang sedang dibuka (di root masuk ke workspace/user/files)."
             ))
         }
     }
