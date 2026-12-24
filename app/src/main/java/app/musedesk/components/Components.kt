@@ -615,15 +615,6 @@ fun PersonalizeControls(
             modifier = Modifier.semantics { contentDescription = "Text size" }
         )
     }
-    ChoiceGroup(
-        tr("Card corners", "Sudut kartu"),
-        listOf(
-            "square" to tr("Square", "Kotak"),
-            "soft" to tr("Soft", "Lembut"),
-            "round" to tr("Round", "Bulat")
-        ),
-        appearance.cardShape, onShape
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

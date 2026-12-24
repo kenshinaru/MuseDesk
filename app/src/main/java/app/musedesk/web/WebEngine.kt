@@ -138,7 +138,7 @@ class WebEngine(private val appContext: Context) {
             ?.substringAfter('=')?.takeIf { it.length > 10 }
 
     /** Akun hidup yang cookie sesi Muse-nya ada, artinya sudah login. */
-    fun hasMuseSession(accountId: String) = isAlive(accountId) && museSession(accountId) != null
+    fun hasMuseSession(accountId: String) = museSession(accountId) != null
 
     /** Penanda perubahan sesi login, hanya untuk dibandingkan di memori. */
     fun sessionMark(accountId: String): Int? = museSession(accountId)?.hashCode()
@@ -156,6 +156,9 @@ class WebEngine(private val appContext: Context) {
 
     /** Akses sesi untuk approver; selalu lewat cookie jar profil akun, tidak pernah disimpan. */
     internal fun sessionCookie(accountId: String): SessionCookie {
+        if (multiProfileSupported) runCatching {
+            ProfileStore.getInstance().getOrCreateProfile(profileName(accountId))
+        }
         val agent = sessions[accountId]?.view?.settings?.userAgentString.orEmpty()
         return object : SessionCookie {
             override val userAgent = agent

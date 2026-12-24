@@ -79,56 +79,11 @@ fun SettingsScreen(
             }
         }
         item {
-            Panel(tr("Accounts & performance", "Akun & performa")) {
-                Toggle(
-                    tr("Native chat", "Chat native"), settings.nativeChat,
-                    tr("Chat in the app's own screen. The Muse page is only used to sign in and as the engine behind it.",
-                        "Chat di layar aplikasi sendiri. Halaman Muse cuma dipakai untuk login dan jadi mesin di belakangnya.")
-                ) { vm.updateSettings { s -> s.copy(nativeChat = it) } }
-                Pick(
-                    tr("Max alive accounts", "Maks. akun hidup"),
-                    settings.maxActiveAccounts.toString(),
-                    listOf("1", "2", "3", "4", "5")
-                ) { vm.updateSettings { s -> s.copy(maxActiveAccounts = it + 1) } }
-                Toggle(
-                    tr("Preload pinned accounts", "Muat akun yang dipin"),
-                    settings.preloadAccounts
-                ) { vm.updateSettings { s -> s.copy(preloadAccounts = it) } }
-                Pick(
-                    tr("Auto-hibernate", "Hibernasi otomatis"),
-                    when (settings.autoHibernateMinutes) {
-                        0 -> tr("Off", "Mati")
-                        else -> "${settings.autoHibernateMinutes} " + tr("minutes", "menit")
-                    },
-                    listOf(
-                        tr("Off", "Mati"), "10 " + tr("minutes", "menit"),
-                        "30 " + tr("minutes", "menit"), "60 " + tr("minutes", "menit")
-                    )
-                ) {
-                    val minutes = listOf(0, 10, 30, 60)[it]
-                    vm.updateSettings { s -> s.copy(autoHibernateMinutes = minutes) }
-                }
+            Panel(tr("Notifications", "Notifikasi")) {
                 Toggle(
                     tr("Notify when reply finishes", "Notifikasi saat balasan selesai"),
                     settings.notifyOnReplyComplete
                 ) { vm.updateSettings { s -> s.copy(notifyOnReplyComplete = it) } }
-                AppButton(
-                    tr("Hibernate inactive accounts", "Tidurkan akun tidak aktif"),
-                    Modifier.fillMaxWidth(), ButtonKind.TONAL
-                ) {
-                    vm.engine.hibernateInactive(
-                        setOfNotNull(state.activeAccountId, state.splitSecondaryId)
-                    )
-                }
-                Hint(
-                    if (vm.engine.multiProfileSupported) tr(
-                        "Session isolation: supported on this device (WebView multi-profile).",
-                        "Isolasi sesi: didukung di HP ini (WebView multi-profile)."
-                    ) else tr(
-                        "Session isolation: NOT supported by this device's WebView. Accounts share one session.",
-                        "Isolasi sesi: TIDAK didukung WebView HP ini. Akun berbagi satu sesi."
-                    )
-                )
             }
         }
         item {
@@ -226,8 +181,50 @@ fun SettingsScreen(
                 }
                 updateMsg?.let { Hint(it) }
                 updateUrl?.let { url ->
-                    AppButton(tr("Download update", "Unduh update"), Modifier.fillMaxWidth()) {
-                        runCatching { uriHandler.openUri(url) }
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    AppButton(tr("Download & install update", "Unduh & install update"),
+                        Modifier.fillMaxWidth()) {
+                        scope.launch {
+                            updateMsg = tr("Downloading…", "Mengunduh…")
+                            val ok = kotlinx.coroutines.withContext(
+                                kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    val dir = java.io.File(context.cacheDir, "update")
+                                        .apply { mkdirs() }
+                                    val file = java.io.File(dir, "MuseDesk-update.apk")
+                                    val conn = java.net.URL(url).openConnection()
+                                        as java.net.HttpURLConnection
+                                    conn.setRequestProperty("User-Agent", "MuseDesk")
+                                    conn.connectTimeout = 15000; conn.readTimeout = 60000
+                                    conn.inputStream.use { input ->
+                                        file.outputStream().use { input.copyTo(it) }
+                                    }
+                                    file
+                                }.getOrNull()
+                            }
+                            if (ok == null) {
+                                updateMsg = tr("Download failed. Try again.",
+                                    "Unduh gagal. Coba lagi.")
+                            } else {
+                                updateMsg = tr("Downloaded. Installing…",
+                                    "Terunduh. Menginstall…")
+                                runCatching {
+                                    val uri = androidx.core.content.FileProvider
+                                        .getUriForFile(context,
+                                            context.packageName + ".files", ok)
+                                    context.startActivity(android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri,
+                                            "application/vnd.android.package-archive")
+                                        addFlags(android.content.Intent
+                                            .FLAG_GRANT_READ_URI_PERMISSION)
+                                    })
+                                }.onFailure {
+                                    updateMsg = tr("Could not open installer.",
+                                        "Tidak bisa membuka installer.")
+                                }
+                            }
+                        }
                     }
                 }
                 LinkRow("Author", "Ninetysix · @ninety969", "https://t.me/ninety969")

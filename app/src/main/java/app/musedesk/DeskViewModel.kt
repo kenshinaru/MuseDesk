@@ -314,7 +314,7 @@ class DeskViewModel internal constructor(
 
     /** Tidurkan akun; approver-nya ikut berhenti saat itu juga. */
     fun hibernate(accountId: String) {
-        approver.stop(accountId)
+        // Approver tetap jalan: cukup sesi login, halaman boleh tidur.
         engine.hibernate(accountId)
     }
 
@@ -1027,9 +1027,8 @@ class DeskViewModel internal constructor(
                 val body = conn.inputStream.bufferedReader().readText()
                 val tag = Regex("\"tag_name\"\\s*:\\s*\"v?([^\"]+)\"")
                     .find(body)?.groupValues?.get(1) ?: return@runCatching null
-                val url = Regex("\"html_url\"\\s*:\\s*\"(https://github.com/kenshinaru/MuseDesk/releases/[^\"]+)\"")
-                    .find(body)?.groupValues?.get(1)
-                    ?: "https://github.com/kenshinaru/MuseDesk/releases"
+                val url = Regex("\"browser_download_url\"\\s*:\\s*\"(https://github.com/kenshinaru/MuseDesk/releases/download/[^\"]+\\.apk)\"")
+                    .find(body)?.groupValues?.get(1) ?: return@runCatching null
                 tag to url
             }.getOrNull()
         }

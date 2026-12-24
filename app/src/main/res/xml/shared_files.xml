@@ -3,4 +3,5 @@
 <paths>
     <cache-path name="media" path="media/"/>
     <cache-path name="outbox" path="outbox/"/>
+    <cache-path name="update" path="update/"/>
 </paths>
