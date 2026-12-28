@@ -1,36 +1,94 @@
 # MuseDesk
 
-[🇮🇩 Bahasa Indonesia](README.md) · [🇬🇧 English](README.en.md)
+Aplikasi Android untuk mengelola banyak akun Muse dalam satu tempat.
+Approver jalan 24 jam di server, jadi kartu izin Muse ter-approve otomatis
+tanpa harus pencet-pencet lagi.
 
-**MuseDesk** adalah aplikasi Android untuk mengelola banyak akun **Muse** dalam satu tempat — chat native cepat, kuota token realtime, approver otomatis, Group Chat antar akun, dan Suntik Token via QRIS.
+<p align="center">
+  <img src="docs/screenshot.jpg" alt="Beranda MuseDesk" width="320">
+</p>
 
-> Author: **Ninetysix** — [Telegram @ninety969](https://t.me/ninety969) · Group: [@museXnsym](https://t.me/museXnsym) · Muse Store: [@bountyhunt96_bot](https://t.me/bountyhunt96_bot)
+## Download
 
-## Unduh
+[**Download versi terbaru**](https://github.com/kenshinaru/MuseDesk/releases/latest)
 
-APK terbaru ada di halaman **[Releases](../../releases)**. Install langsung di atas versi sebelumnya (tanda tangan sama, data tidak hilang).
+Ukuran sekitar 5,4 MB, khusus arm64 (HP Android 64-bit).
+Update berikutnya bisa langsung dari aplikasi lewat **Pengaturan**.
 
 ## Fitur
 
-- **Multi akun Muse** — banyak akun terisolasi, ganti akun instan, avatar & nama tersinkron dari profil akun.
-- **Chat native (bukan WebView)** — kirim/terima langsung lewat server Muse, streaming realtime.
-- **Media** — kirim dan terima foto, video, dokumen, dan file lain (maks 100 MB) di chat native maupun Group Chat.
-- **Group Chat** — beberapa akun Muse dalam satu grup gaya WhatsApp; mereka saling membaca dan membalas. Tiap anggota memakai side chat khusus, obrolan utama tetap bersih.
-- **Token realtime** — sisa token tambahan dan kuota gratis per akun, langsung dari server, diperbarui otomatis.
-- **Approver otomatis** — kartu izin egress disetujui otomatis per akun (cek tiap 3 detik), bisa dimatikan per akun.
-- **Suntik Token** — tambah token ke akun yang sudah login, bayar QRIS di dalam aplikasi. Jumlah custom dibatasi sisa slot (`uses_remaining`) akun. Status dicek otomatis, tanpa tombol cek — hanya Batalkan.
-- **Skills & MCP Hub** — cari dan pasang skill/MCP dari katalog publik ke akun Muse pilihan.
-- **Tools** — handoff konteks antar akun, kartu konteks, statistik pemakaian.
-- **Keamanan** — kunci PIN, backup/restore JSON. Aplikasi tidak pernah mengirim cookie atau password Muse kamu ke server Suntik Token; yang dikirim hanya kode referral akun.
-- **Desain** — Material 3, aksen lime, tema terang/gelap/AMOLED/blur, UI adaptif mengikuti ukuran layar.
+- **Multi-akun** — banyak akun Muse, masing-masing terisolasi, bisa tidur/pin,
+  cari, dan lihat sisa kuota token per akun.
+- **Approver 24 jam** — kartu izin di-approve otomatis dari server.
+  Semua akun yang login di aplikasi ikut terdaftar, bukan cuma satu.
+  Kalau server tidak terjangkau, approver di HP mengambil alih sebagai cadangan.
+- **VPN bawaan** — rute Default Server SG, URnetwork residential
+  JP / US / KR / PH / VN, WARP gratis, atau impor config WireGuard `.conf`
+  dari provider lain. Hanya trafik MuseDesk yang masuk tunnel, dan koneksi
+  ditutup kalau tunnel belum siap, jadi IP asli tidak bocor ke server Muse,
+  termasuk saat tambah akun baru. Zona waktu dan bahasa mengikuti negara exit,
+  geolokasi dan WebRTC diblokir.
+- **Chat native** — markdown penuh, tombol opsi, gambar dan video tampil
+  langsung di chat. Bisa pindah ke WebView kapan saja dari menu.
+- **Kontrol HP** — Muse bisa membaca layar dan menggerakkan HP lewat
+  Aksesibilitas Android: tap, swipe, ketik, buka aplikasi. Mati secara
+  bawaan, ada mode konfirmasi, bar melayang Jeda/Stop, dan aplikasi
+  bank/pembayaran serta kolom password/OTP tidak disentuh.
+- **Impor banyak akun via cookie** — dari file atau tempel langsung.
+  Format JSON, Netscape `cookies.txt`, Cookie header, atau per baris.
+  Ada laporan terimpor / sudah ada / gagal per akun.
+- Broadcast prompt ke banyak akun, backup terenkripsi password, kunci PIN,
+  tema gelap/terang, bahasa Indonesia/Inggris.
 
-## Build dari source
+## Aktifkan Approver
 
-Butuh JDK 17 + Android SDK 35.
+1. Buka MuseDesk, login akun Muse kamu.
+2. Di beranda, nyalakan **Approver**, lalu tap **Hubungkan**.
+3. Kamu diarahkan ke bot Telegram. Tap **✅ Setuju**.
+4. Selesai. Approver aktif otomatis, tanpa kode dan tanpa tombol tambahan.
+
+Sesi login disimpan terenkripsi di server untuk persetujuan otomatis.
+Menonaktifkan Approver di aplikasi menghapus sesi itu dari server.
+
+## Catatan install
+
+APK ini diinstall dari luar Play Store dan memakai Aksesibilitas untuk
+Kontrol HP. Di Indonesia, Play Protect bisa memblokir aplikasi sideload
+yang meminta Aksesibilitas, walaupun isinya bukan malware.
+
+Kalau muncul peringatan:
+
+1. Tap **More details > Install anyway** bila tersedia.
+2. Kalau tombol itu tidak ada, matikan sementara **Scan apps with
+   Play Protect** (Play Store > profil > Play Protect > pengaturan),
+   install, lalu nyalakan lagi.
+3. Setelah terinstall, kalau sakelar Aksesibilitas abu-abu:
+   **Pengaturan > Aplikasi > MuseDesk > ⋮ > Allow restricted settings**,
+   lalu aktifkan **MuseDesk Kontrol HP** di menu Aksesibilitas.
+
+Kontrol HP tidak wajib. Approver, VPN, dan chat tetap jalan tanpa itu.
+
+## Build
+
+Butuh JDK 17 dan Android SDK 35.
 
 ```sh
 bash build-apk.sh          # release bertanda tangan -> MuseDesk-<versi>-release.apk
 bash build-apk.sh debug    # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Build release butuh keystore sendiri: buat `keystore.properties` dan folder `signing/` (tidak ikut di repo ini).
+Test tampilan (opsional, berat):
+
+```sh
+./gradlew -PuiTest testDebugUnitTest --tests '*UiRenderTest*'
+```
+
+## Kredit & lisensi
+
+Engine/fitur mengacu pada [muse-desk](https://github.com/Uki1206/muse-desk)
+(MIT), desain dari [WA Bot Engine](https://github.com/zlyvo/wa-bot-engine)
+v4.10 (MIT), pola daftar obrolan dan kuota dari muse-switcher (MIT,
+`LICENSE-muse-switcher`). Font Plus Jakarta Sans (OFL).
+Teks lisensi ikut di dalam APK (`assets/*LICENSE*`).
+
+Proyek ini tidak berafiliasi dengan Meta.
