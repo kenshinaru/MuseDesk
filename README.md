@@ -83,12 +83,5 @@ Test tampilan (opsional, berat):
 ./gradlew -PuiTest testDebugUnitTest --tests '*UiRenderTest*'
 ```
 
-## Kredit & lisensi
-
-Engine/fitur mengacu pada [muse-desk](https://github.com/Uki1206/muse-desk)
-(MIT), desain dari [WA Bot Engine](https://github.com/zlyvo/wa-bot-engine)
-v4.10 (MIT), pola daftar obrolan dan kuota dari muse-switcher (MIT,
-`LICENSE-muse-switcher`). Font Plus Jakarta Sans (OFL).
-Teks lisensi ikut di dalam APK (`assets/*LICENSE*`).
 
 Proyek ini tidak berafiliasi dengan Meta.
